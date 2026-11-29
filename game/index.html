@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Tinkerfall Yard — Physics Sandbox</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #20303f; }
+  body { font-family: "Trebuchet MS", Verdana, sans-serif; color: #f3ead8; }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 8px 16px;
+    background: linear-gradient(180deg, #3a2c1c, #2c2115);
+    border-bottom: 3px solid #f5b301;
+  }
+  header h1 { font-size: 22px; letter-spacing: 1px; color: #ffd97a; text-shadow: 0 2px 0 #000; }
+  header h1 small { font-size: 12px; color: #d9c9a8; letter-spacing: 0; display: block; }
+  #scoreBox { margin-left: auto; text-align: right; }
+  #score { font-size: 20px; font-weight: bold; color: #fff; }
+  #stars { font-size: 20px; color: #f5b301; letter-spacing: 2px; }
+  #toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 8px 12px; background: #4a3823; border-bottom: 2px solid #2c2115;
+  }
+  button {
+    font-family: inherit; font-size: 14px; font-weight: bold; cursor: pointer;
+    padding: 8px 13px; border-radius: 8px; border: 2px solid #241a0e;
+    background: linear-gradient(180deg, #e8d5ae, #c9a86a); color: #2c2115;
+    box-shadow: 0 2px 0 #241a0e;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: translateY(1px); box-shadow: none; }
+  button.active { background: linear-gradient(180deg, #ffd97a, #f5b301); outline: 2px solid #fff3c4; }
+  button.danger { background: linear-gradient(180deg, #e88, #c0392b); color: #fff; }
+  .sep { width: 2px; height: 28px; background: #2c2115; margin: 0 4px; }
+  .mat.active { outline: 2px solid #fff3c4; }
+  #hint { font-size: 13px; color: #d9c9a8; margin-left: 6px; font-style: italic; }
+  #main { display: flex; flex: 1; min-height: 0; }
+  #stage { flex: 1; position: relative; min-width: 0; }
+  #game { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+  #panel {
+    width: 250px; flex-shrink: 0; padding: 12px; overflow-y: auto;
+    background: linear-gradient(180deg, #3a2c1c, #2c2115); border-left: 3px solid #f5b301;
+  }
+  #panel h2 { font-size: 15px; color: #ffd97a; margin-bottom: 8px; }
+  .goal {
+    background: rgba(255,255,255,0.08); border: 2px solid #6b543a; border-radius: 10px;
+    padding: 9px 10px; margin-bottom: 10px;
+  }
+  .goal.done { border-color: #f5b301; background: rgba(245,179,1,0.16); }
+  .goal.flash { animation: flash 0.5s ease 2; }
+  @keyframes flash { 50% { background: rgba(245,179,1,0.45); } }
+  .g-name { font-weight: bold; font-size: 14px; }
+  .g-blurb { font-size: 12px; color: #d9c9a8; margin: 3px 0 6px; }
+  .g-track { height: 8px; background: #241a0e; border-radius: 4px; overflow: hidden; }
+  .g-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #58a34a, #f5b301); transition: width 0.3s; }
+  .g-stars { color: #f5b301; font-size: 16px; letter-spacing: 2px; margin-top: 4px; }
+  #howto { font-size: 12px; line-height: 1.65; color: #d9c9a8; margin-top: 12px; }
+  #howto b { color: #ffd97a; }
+  #parts { font-size: 12px; color: #a8c8a0; margin-top: 10px; }
+  #foot {
+    padding: 5px 14px; font-size: 12px; color: #b9a888;
+    background: #241a0e; border-top: 2px solid #3a2c1c;
+  }
+  #foot b { color: #ffd97a; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🔧 Tinkerfall Yard <small>Build it. Break it. Launch it. — a physics sandbox</small></h1>
+    <div id="scoreBox">
+      <div id="score">Score 0</div>
+      <div id="stars">☆☆☆☆☆☆☆☆☆</div>
+    </div>
+  </header>
+  <div id="toolbar" role="toolbar" aria-label="Build tools">
+    <span id="materials"></span>
+    <span class="sep"></span>
+    <button id="pauseBtn">⏸ Pause</button>
+    <button id="gravBtn">Gravity: Normal</button>
+    <button id="windBtn">Wind: Off</button>
+    <button id="cartBtn">🛒 Cart</button>
+    <button id="undoBtn">↩ Undo</button>
+    <button id="clearBtn" class="danger">Clear</button>
+    <button id="resetBtn">Reset Yard</button>
+    <button id="soundBtn">🔊 Sound</button>
+    <span id="hint">Drag to stretch a beam</span>
+  </div>
+  <div id="main">
+    <div id="stage"><canvas id="game"></canvas></div>
+    <aside id="panel">
+      <h2>🏆 Goals — earn stars!</h2>
+      <div id="goals"></div>
+      <div id="howto">
+        <b>Build:</b> pick a tool, drag on the yard.<br>
+        <b>Throw:</b> grab any part and fling it.<br>
+        <b>Zoom:</b> mouse wheel &nbsp;·&nbsp; <b>Pan:</b> drag empty ground or arrow keys.<br>
+        <b>Rotate block:</b> Q / E &nbsp;·&nbsp; <b>Cart:</b> C<br>
+        <b>Pause:</b> Space &nbsp;·&nbsp; <b>Gravity:</b> G &nbsp;·&nbsp; <b>Wind:</b> W<br>
+        <b>Reset:</b> R &nbsp;·&nbsp; <b>Undo:</b> Ctrl+Z &nbsp;·&nbsp; <b>Clear:</b> Del<br>
+        <br>
+        Beams glow <b style="color:#f5b301">amber</b> then
+        <b style="color:#e5484d">red</b> before they snap — brace them
+        with triangles, or watch your bridge tumble into the chasm!
+      </div>
+      <div id="parts"></div>
+    </aside>
+  </div>
+  <div id="foot">Tip: a cart with two motor wheels drives itself — give it a ramp and a bridge, then cheer it across the gap. <b>Tip 2:</b> bombs make excellent demolition… and terrible foundations.</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
