@@ -166,6 +166,7 @@ function handleEvents() {
 
 let last = performance.now();
 let acc = 0;
+let hudAcc = 1;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -194,7 +195,12 @@ function loop(now) {
     }
   }
   game.renderer.draw(game, dt);
-  refreshHUD();
+  // HUD text is cheap but DOM writes every frame are not free — 10 Hz is plenty.
+  hudAcc += dt;
+  if (hudAcc > 0.1) {
+    hudAcc = 0;
+    refreshHUD();
+  }
 }
 
 function buildToolbar() {
