@@ -110,6 +110,17 @@ export class World {
         p.x = wh.hub.x + dx * c - dy * s;
         p.y = wh.hub.y + dx * s + dy * c;
       }
+      // Traction: a motor wheel touching solid ground grips it and drives
+      // the hub forward (up to a top speed). Without this the wheel spins
+      // in place — the ground has no friction to push against otherwise.
+      const { x0, x1 } = CFG.CHASM;
+      const grounded = wh.rim.some((p) => !p.dead
+        && p.y > CFG.GROUND_Y - wh.r - 8
+        && !(p.x > x0 && p.x < x1));
+      if (grounded) {
+        const hvx = (wh.hub.x - wh.hub.ox) / dt;
+        if (hvx * wh.dir < 260) wh.hub.x += wh.dir * 420 * dt * dt;
+      }
     }
     // Constraint relaxation.
     for (let it = 0; it < CFG.CONSTRAINT_ITERS; it++) {
@@ -243,9 +254,11 @@ export class World {
   }
 
   // Remove everything the player built (keeps the ground / goals).
+  // Arrays are emptied outright: dead-marking would let them grow
+  // without bound across repeated clears and undos.
   clearPlayerBuilt() {
-    for (const p of this.particles) p.dead = true;
-    for (const l of this.links) l.dead = true;
+    this.particles.length = 0;
+    this.links.length = 0;
     this.wheels.length = 0;
     this.balls.length = 0;
     this.bombs.length = 0;
@@ -259,7 +272,7 @@ export class World {
     return JSON.stringify({
       particles: this.particles.map((p) => [p.x, p.y, p.invMass, p.pinned ? 1 : 0, p.r]),
       links: this.links.map((l) => [idx.get(l.a), idx.get(l.b), l.kind, l.rest, l.stiff, l.breakAt, l.mat]),
-      wheels: this.wheels.map((w) => [idx.get(w.hub), w.rim.map((p) => idx.get(p)), w.motor ? 1 : 0, w.dir]),
+      wheels: this.wheels.map((w) => [idx.get(w.hub), w.rim.map((p) => idx.get(p)), w.motor ? 1 : 0, w.dir, w.r, w.speed]),
       balls: this.balls.map((b) => [idx.get(b.p), b.r, b.mat]),
       bombs: this.bombs.map((b) => [idx.get(b.p), b.fuse]),
     });
@@ -277,8 +290,8 @@ export class World {
     for (const [ai, bi, kind, rest, stiff, breakAt, mat] of data.links) {
       this.links.push(makeLink(ps[ai], ps[bi], kind, { rest, stiff, breakAt, mat }));
     }
-    for (const [hubI, rimI, motor, dir] of data.wheels) {
-      this.wheels.push({ hub: ps[hubI], rim: rimI.map((i) => ps[i]), motor: !!motor, dir, speed: 7.5, r: 34 });
+    for (const [hubI, rimI, motor, dir, r, speed] of data.wheels) {
+      this.wheels.push({ hub: ps[hubI], rim: rimI.map((i) => ps[i]), motor: !!motor, dir, speed: speed ?? 7.5, r: r ?? 34 });
     }
     for (const [pi, r, mat] of data.balls) this.balls.push({ p: ps[pi], r, mat });
     for (const [pi, fuse] of data.bombs) this.bombs.push({ p: ps[pi], fuse, r: 13 });
