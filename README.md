@@ -12,11 +12,13 @@ Tinkerfall Yard is a 2D physics sandbox game: build bridges, towers and carts fr
 node serve.ts
 ```
 
-Then open http://localhost:8080 — drag to build, grab parts to throw them, and chase the three scored goals: **Bridge the Gap**, **Tower High** and **Launch the Cart**.
+Then open http://localhost:8080 — drag to build, grab parts to throw them, and chase the four scored goals: **Bridge the Gap**, **Tower High**, **Launch the Cart** and **Splash Down**.
 
 ## How to play
 
-- **Build tools:** Beam, Block, Wheel, Rope, Ball, Bomb, Eraser (keys 1–7)
+- **Build tools:** Beam, Block, Wheel, Rope, Spring, Pin, Ball, Bomb, Eraser (keys 1–9)
+- **Pond:** the chasm holds water — rubber balls float, wood hovers, metal and stone sink. Splash two balls to win Splash Down.
+- **Springs** stretch and bounce — hang a bridge from them. **Pin** anchors any part in mid-air.
 - **Cart:** press C (or the Cart button) to spawn a motor cart that drives itself
 - **Pause:** Space · **Gravity:** G (normal / moon / zero-G / upside-down) · **Wind:** W
 - **Zoom:** mouse wheel · **Pan:** drag empty ground or arrow keys · **Rotate block:** Q / E
