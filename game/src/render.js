@@ -3,6 +3,8 @@
 // snap, wood grain, riveted metal, spinning wheels, ropes, debris, ghosts.
 
 import { CFG } from './config.js';
+import { WATER, bubbleLayout, surfacePoints } from './water.js';
+import { drawFx } from './fx.js';
 
 function stressColor(link) {
   if (link.breakAt === Infinity) return null;
@@ -68,13 +70,16 @@ export class Renderer {
     ctx.closePath(); ctx.fill();
 
     this.drawGround(game);
+    this.drawWater(game);
     this.drawFlags(game);
     this.drawLinks(game);
+    this.drawPins(game);
     this.drawWheels(game);
     this.drawBalls(game);
     this.drawBombs(game);
     this.drawDebris(game);
     this.drawGhost(game);
+    drawFx(ctx, game.world);
     ctx.restore();
 
     // Vignette for depth.
@@ -118,6 +123,58 @@ export class Renderer {
     ctx.fillRect(x0, gy, x1 - x0, 260);
   }
 
+  drawWater(game) {
+    const { ctx } = this;
+    const t = game.world.time;
+    const floor = CFG.GROUND_Y + 260;
+    // Body: deep blue fading darker with depth.
+    const body = ctx.createLinearGradient(0, WATER.y, 0, floor);
+    body.addColorStop(0, 'rgba(79, 159, 216, 0.82)');
+    body.addColorStop(1, 'rgba(18, 64, 110, 0.92)');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    const surf = surfacePoints(t);
+    ctx.moveTo(WATER.x0, surf[0][1]);
+    for (const [x, y] of surf) ctx.lineTo(x, y);
+    ctx.lineTo(WATER.x1, floor);
+    ctx.lineTo(WATER.x0, floor);
+    ctx.closePath();
+    ctx.fill();
+    // Bright surface line.
+    ctx.strokeStyle = 'rgba(207, 234, 255, 0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(surf[0][0], surf[0][1]);
+    for (const [x, y] of surf) ctx.lineTo(x, y);
+    ctx.stroke();
+    // Rising bubbles.
+    ctx.fillStyle = 'rgba(207, 234, 255, 0.55)';
+    for (const b of bubbleLayout(t)) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  drawPins(game) {
+    const { ctx } = this;
+    // Anchored particles wear a small anchor mark so pins are visible.
+    for (const p of game.world.liveParticles) {
+      if (!p.pinned) continue;
+      ctx.strokeStyle = '#20303f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.x - 4, p.y);
+      ctx.lineTo(p.x + 4, p.y);
+      ctx.moveTo(p.x, p.y - 4);
+      ctx.lineTo(p.x, p.y + 4);
+      ctx.stroke();
+    }
+  }
+
   drawFlags(game) {
     const { ctx } = this;
     // Launch goal flag at TARGET_X.
@@ -155,6 +212,23 @@ export class Renderer {
         continue;
       }
       const wdt = l.mat === 'metal' ? 9 : 12;
+      if (l.kind === 'spring') {
+        // Coil: a zigzag between the endpoints, stretched by the spring.
+        const coils = 5;
+        ctx.strokeStyle = '#c8cfdb';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(l.a.x, l.a.y);
+        for (let i = 1; i < coils * 2; i++) {
+          const t = i / (coils * 2);
+          const off = (i % 2 === 0 ? 0 : (i % 4 === 1 ? 1 : -1)) * 7;
+          ctx.lineTo(l.a.x + dx * t + nx * off, l.a.y + dy * t + ny * off);
+        }
+        ctx.lineTo(l.b.x, l.b.y);
+        ctx.stroke();
+        continue;
+      }
       // Soft shadow under the beam.
       ctx.strokeStyle = 'rgba(0,0,0,0.14)';
       ctx.lineWidth = wdt + 3;
@@ -282,13 +356,13 @@ export class Renderer {
     const inp = game.input;
     if (!inp || !inp.drag) return;
     const d = inp.drag;
-    if (d.kind !== 'beam' && d.kind !== 'rope') return;
+    if (d.kind !== 'beam' && d.kind !== 'rope' && d.kind !== 'spring') return;
     const x2 = inp.snap(d.x1), y2 = inp.snap(d.y1);
     ctx.save();
     ctx.globalAlpha = 0.65;
     ctx.setLineDash([8, 6]);
-    ctx.strokeStyle = d.kind === 'rope' ? '#4a3b28' : CFG.MATERIALS[game.material].color;
-    ctx.lineWidth = d.kind === 'rope' ? 3 : 10;
+    ctx.strokeStyle = d.kind === 'rope' ? '#4a3b28' : d.kind === 'spring' ? '#c8cfdb' : CFG.MATERIALS[game.material].color;
+    ctx.lineWidth = d.kind === 'rope' || d.kind === 'spring' ? 3 : 10;
     ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(d.x0, d.y0); ctx.lineTo(x2, y2); ctx.stroke();
     ctx.setLineDash([]);
