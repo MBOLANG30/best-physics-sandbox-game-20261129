@@ -89,6 +89,11 @@ export class SoundBank {
     this.noise({ dur: 0.7, gain: 0.5, low: 60, high: 900 });
     this.tone({ type: 'sine', f0: 90, f1: 28, dur: 0.6, gain: 0.5 });
   }
+  splash(mag = 200) {
+    if (!this.gate('splash', 200)) return;
+    this.noise({ dur: 0.35, gain: 0.2, low: 600, high: 2600 });
+    this.tone({ type: 'sine', f0: 420, f1: 140, dur: 0.25, gain: 0.12 });
+  }
   win() {
     [523, 659, 784, 1047].forEach((f, i) => this.tone({ type: 'triangle', f0: f, dur: 0.22, gain: 0.18, when: i * 0.11 }));
   }
