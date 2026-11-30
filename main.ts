@@ -4,6 +4,10 @@
 // /output/dossier.json with the vendored make.fun library.
 // Deterministic: two runs over the same tree write byte-identical output.
 //
+// Round 2 (30 Nov 2026, resubmission): pond water in the chasm with
+// buoyancy and splashes, spring + pin tools, a fourth goal (Splash Down),
+// explosion flash rings and goal confetti — same entrypoint, richer yard.
+//
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -124,6 +128,12 @@ try {
   writeFileSync(join(outDir, 'dossier.json'), dossier);
   console.log(`wrote ${join(outDir, 'dossier.json')} (${dossier.length} bytes)`);
   console.log(`dossier caps: text<=${CAPS.text_max_bytes}, screenshots<=${CAPS.screenshots.max}x${CAPS.screenshots.max_bytes}, game<=${CAPS.game_max_files} files`);
+  console.log(`game files: ${listFilesSorted(join(outDir, 'game')).length}`);
+  if (existsSync(join(outDir, 'screenshots'))) {
+    for (const name of readdirSync(join(outDir, 'screenshots')).sort()) {
+      console.log(`screenshot ${name}: ${statSync(join(outDir, 'screenshots', name)).size} bytes`);
+    }
+  }
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   const extra = refusalLines(outDir, CAPS);
