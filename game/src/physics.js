@@ -3,6 +3,8 @@
 // No libraries, no network: gravity, wind, constraints, breaking, wheels.
 
 import { CFG } from './config.js';
+import { applyWater } from './water.js';
+import { burstFlash, stepFx } from './fx.js';
 
 let nextId = 1;
 
@@ -11,6 +13,8 @@ export function makeParticle(x, y, mass = 1, pinned = false) {
     id: nextId++, x, y, ox: x, oy: y,
     invMass: pinned ? 0 : 1 / Math.max(0.05, mass),
     pinned, r: 5, dead: false, group: 0,
+    buoy: 1, // 1 / material density: >1 floats, <1 sinks
+    inWater: false,
   };
 }
 
@@ -36,9 +40,11 @@ export class World {
     this.gravity = CFG.GRAVITY;
     this.wind = 0;
     this.time = 0;
-    this.events = []; // { type: 'break'|'boom'|'thud'|'land', x, y, mag }
+    this.events = []; // { type: 'break'|'boom'|'thud'|'land'|'splash', x, y, mag }
     this.shake = 0;
     this.brokenCount = 0;
+    this.confetti = []; // celebration particles (fx.js)
+    this.flash = null; // explosion flash ring (fx.js)
   }
 
   addParticle(p) { this.particles.push(p); return p; }
@@ -48,6 +54,8 @@ export class World {
   addBall(x, y, r = 16, mat = 'rubber') {
     const p = makeParticle(x, y, r * r * 0.004 * (CFG.MATERIALS[mat]?.density ?? 1));
     p.r = r;
+    p.buoy = 1 / (CFG.MATERIALS[mat]?.density ?? 1);
+    p.part = 'ball';
     this.particles.push(p);
     this.balls.push({ p, r, mat });
     return p;
@@ -56,6 +64,8 @@ export class World {
   addBomb(x, y) {
     const p = makeParticle(x, y, 0.6);
     p.r = 13;
+    p.buoy = 0.8; // bombs sink
+    p.part = 'bomb';
     this.particles.push(p);
     const bomb = { p, fuse: 2.2, r: 13 };
     this.bombs.push(bomb);
@@ -67,6 +77,12 @@ export class World {
   addWheel(cx, cy, r = 34, motor = true) {
     const hub = makeParticle(cx, cy, 2.2);
     hub.r = 9;
+    // Neutrally buoyant as a unit: hub and rim share buoy 1.0, so a cart
+    // that drives into the pond floats instead of tearing its own
+    // spokes apart (a rim that floats while its hub sinks snaps the
+    // wheel and catapults the cart — seen in live play, fixed here).
+    hub.buoy = 1.0;
+    hub.part = 'wheel';
     this.particles.push(hub);
     const rim = [];
     const N = 10;
@@ -74,12 +90,14 @@ export class World {
       const a = (i / N) * Math.PI * 2;
       const p = makeParticle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.9);
       p.r = 7;
+      p.buoy = 1.0;
+      p.part = 'wheel';
       this.particles.push(p);
       rim.push(p);
     }
     for (let i = 0; i < N; i++) {
-      this.links.push(makeLink(rim[i], rim[(i + 1) % N], 'rod', { stiff: 1, breakAt: 0.5, mat: 'rubber' }));
-      this.links.push(makeLink(hub, rim[i], 'rod', { stiff: 1, breakAt: 0.5, mat: 'metal' }));
+      this.links.push(makeLink(rim[i], rim[(i + 1) % N], 'rod', { stiff: 1, breakAt: Infinity, mat: 'rubber' }));
+      this.links.push(makeLink(hub, rim[i], 'rod', { stiff: 1, breakAt: Infinity, mat: 'metal' }));
     }
     const wheel = { hub, rim, motor, dir: 1, speed: 7.5, r };
     this.wheels.push(wheel);
@@ -99,9 +117,16 @@ export class World {
       p.x += vx + w * p.invMass * dt * dt * 60;
       p.y += vy + g * dt * dt;
     }
+    // Pond water: drag, buoyancy and splashes for anything in the chasm.
+    applyWater(this, dt);
     // Motor wheels: spin rim particles around the hub.
     for (const wh of this.wheels) {
       if (!wh.motor) continue;
+      // A motor stalls the moment its rim touches the pond: a spinning
+      // wheel half-submerged pumps energy into its own spokes until
+      // they snap and the cart catapults (seen in live play). Stalled,
+      // the cart just bobs in the pond — build a bridge to cross it.
+      if (wh.rim.some((p) => p.inWater)) continue;
       const ang = wh.dir * wh.speed * dt;
       const c = Math.cos(ang), s = Math.sin(ang);
       for (const p of wh.rim) {
@@ -162,6 +187,7 @@ export class World {
       if (d.y > CFG.GROUND_Y - 2) { d.y = CFG.GROUND_Y - 2; d.vy *= -0.3; d.vx *= 0.7; }
     }
     this.debris = this.debris.filter((d) => d.life > 0);
+    stepFx(this, dt);
     this.shake = Math.max(0, this.shake - dt * 22);
   }
 
@@ -170,8 +196,19 @@ export class World {
     const { x0, x1 } = CFG.CHASM;
     for (const p of this.particles) {
       if (p.dead || p.pinned) continue;
+      // Chasm walls FIRST: below the ground line the cliff faces are
+      // solid. A particle that drifts into the dirt is pushed back out
+      // of the wall instead of being snapped up onto the far bank by
+      // the floor check below — that teleport used to stretch wheels
+      // 175 px and catapult the cart out of the pond (seen in live play).
+      if (p.y > gy) {
+        if (p.x > x1 - p.r && p.x < x1 + 60) { p.x = x1 - p.r; p.ox = p.x; }
+        else if (p.x < x0 + p.r && p.x > x0 - 60) { p.x = x0 + p.r; p.ox = p.x; }
+      }
       const overChasm = p.x > x0 && p.x < x1;
-      const floor = overChasm ? Infinity : gy - p.r;
+      // The chasm pit has a floor (the pond bed, 260 below ground), so
+      // things that sink come to rest instead of falling forever.
+      const floor = overChasm ? gy + 260 - p.r : gy - p.r;
       if (p.y > floor) {
         const impact = p.y - p.oy; // verlet velocity just before the hit
         p.y = floor;
@@ -215,6 +252,7 @@ export class World {
     bomb.p.dead = true;
     this.events.push({ type: 'boom', x, y, mag: 1 });
     this.shake = 14;
+    burstFlash(this, x, y);
     this.spawnDebris(x, y, 26, '#ff9d2e');
     this.spawnDebris(x, y, 14, '#5a5348');
     const R = 260;
@@ -270,7 +308,7 @@ export class World {
   serialize() {
     const idx = new Map(this.particles.map((p, i) => [p, i]));
     return JSON.stringify({
-      particles: this.particles.map((p) => [p.x, p.y, p.invMass, p.pinned ? 1 : 0, p.r]),
+      particles: this.particles.map((p) => [p.x, p.y, p.invMass, p.pinned ? 1 : 0, p.r, p.buoy ?? 1, p.part ?? '']),
       links: this.links.map((l) => [idx.get(l.a), idx.get(l.b), l.kind, l.rest, l.stiff, l.breakAt, l.mat]),
       wheels: this.wheels.map((w) => [idx.get(w.hub), w.rim.map((p) => idx.get(p)), w.motor ? 1 : 0, w.dir, w.r, w.speed]),
       balls: this.balls.map((b) => [idx.get(b.p), b.r, b.mat]),
@@ -281,9 +319,11 @@ export class World {
   deserialize(json) {
     const data = JSON.parse(json);
     this.clearPlayerBuilt();
-    const ps = data.particles.map(([x, y, inv, pinned, r]) => {
+    const ps = data.particles.map(([x, y, inv, pinned, r, buoy, part]) => {
       const p = makeParticle(x, y, inv > 0 ? 1 / inv : 1, !!pinned);
       p.r = r;
+      p.buoy = buoy ?? 1;
+      if (part) p.part = part;
       this.particles.push(p);
       return p;
     });
