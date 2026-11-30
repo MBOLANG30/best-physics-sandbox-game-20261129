@@ -34,7 +34,8 @@ export class Goals {
       for (const c of carts) {
         const x = Math.max(c.rear.hub.x, c.front.hub.x);
         const y = Math.max(c.rear.hub.y, c.front.hub.y);
-        const onGround = y > CFG.GROUND_Y - 90;
+        // On the ground, not on the bridge deck and not floating in the pond.
+        const onGround = y > CFG.GROUND_Y - 90 && y < CFG.GROUND_Y;
         b.progress = Math.min(1, Math.max(0, (x - CFG.CHASM.x0) / (CFG.RIGHT_PLATFORM_X + 120 - CFG.CHASM.x0)));
         if (x > CFG.RIGHT_PLATFORM_X + 120 && onGround) {
           b.done = true;
@@ -44,11 +45,13 @@ export class Goals {
       }
     }
     // --- Tower High: tallest live player-built particle above ground ---
+    // Only built structure counts: wheels, cart decks, balls and bombs
+    // are tagged, so a cart bouncing (or flying) can never fake a tower.
     const t = this.state.tower;
     if (!t.done) {
       let top = CFG.GROUND_Y;
       for (const p of world.liveParticles) {
-        if (!p.pinned && p.y < top) top = p.y;
+        if (!p.pinned && !p.part && p.y < top) top = p.y;
       }
       const height = Math.max(0, CFG.GROUND_Y - top);
       t.best = Math.max(t.best, height);
@@ -64,14 +67,33 @@ export class Goals {
     if (!l.done) {
       for (const c of carts) {
         const x = Math.max(c.rear.hub.x, c.front.hub.x);
+        const y = Math.max(c.rear.hub.y, c.front.hub.y);
+        const onGround = y > CFG.GROUND_Y - 90 && y < CFG.GROUND_Y;
         l.progress = Math.min(1, Math.max(0, x / CFG.TARGET_X));
-        if (x > CFG.TARGET_X) {
+        if (x > CFG.TARGET_X && onGround) {
           l.done = true;
           // Bonus star if the flight also smashed a target crate.
           const smashed = crates.some((ps) => ps.every((p) => p.dead));
           l.stars = smashed ? 3 : 2;
           this.award('launch');
         }
+      }
+    }
+    // --- Splash Down: balls floating on the pond in the chasm ---
+    const s = this.state.splash;
+    if (!s.done) {
+      let floating = 0;
+      for (const b of world.balls) {
+        const p = b.p;
+        if (!p.dead && p.x > CFG.WATER.x0 && p.x < CFG.WATER.x1
+          && p.y > CFG.WATER.y - 15 && p.y < CFG.WATER.y + 110) floating++;
+      }
+      const target = CFG.GOALS.find((g) => g.id === 'splash').target;
+      s.progress = Math.min(1, floating / target);
+      if (floating >= target) {
+        s.done = true;
+        s.stars = floating >= 3 ? 3 : 2;
+        this.award('splash');
       }
     }
   }
