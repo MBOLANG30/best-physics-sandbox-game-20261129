@@ -85,7 +85,10 @@ export class Goals {
       let floating = 0;
       for (const b of world.balls) {
         const p = b.p;
-        if (!p.dead && p.x > CFG.WATER.x0 && p.x < CFG.WATER.x1
+        // Only balls that actually float count: rubber (buoy 1.43) and
+        // wood (1.0) hover or bob at the surface; metal and stone sink
+        // straight through the range and must not trigger the goal.
+        if (!p.dead && (p.buoy ?? 1) >= 1 && p.x > CFG.WATER.x0 && p.x < CFG.WATER.x1
           && p.y > CFG.WATER.y - 15 && p.y < CFG.WATER.y + 110) floating++;
       }
       const target = CFG.GOALS.find((g) => g.id === 'splash').target;
