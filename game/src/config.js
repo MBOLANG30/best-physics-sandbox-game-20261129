@@ -7,6 +7,7 @@ export const CFG = {
   WORLD_W: 2600,
   GROUND_Y: 640,
   CHASM: { x0: 980, x1: 1260 }, // the gap the bridge goal must span
+  WATER: { x0: 980, x1: 1260, y: 700 }, // the pond in the chasm pit
   RIGHT_PLATFORM_X: 1260,
   TARGET_X: 1850, // launch goal landing line
 
@@ -37,6 +38,8 @@ export const CFG = {
     { id: 'block', label: 'Block', hint: 'Click to drop a block' },
     { id: 'wheel', label: 'Wheel', hint: 'Click to add a motor wheel' },
     { id: 'rope',  label: 'Rope',  hint: 'Drag to hang a rope' },
+    { id: 'spring', label: 'Spring', hint: 'Drag to stretch a bouncy spring' },
+    { id: 'pin',   label: 'Pin',   hint: 'Click a part to anchor it (click again to free it)' },
     { id: 'ball',  label: 'Ball',  hint: 'Click to drop a ball' },
     { id: 'bomb',  label: 'Bomb',  hint: 'Click to plant a bomb' },
     { id: 'erase', label: 'Eraser', hint: 'Click or drag to delete' },
@@ -46,6 +49,7 @@ export const CFG = {
     { id: 'bridge', name: 'Bridge the Gap', blurb: 'Span the chasm and drive the cart across.', target: 1 },
     { id: 'tower',  name: 'Tower High', blurb: 'Stack a tower 480 px tall or higher.', target: 480 },
     { id: 'launch', name: 'Launch the Cart', blurb: 'Launch the cart past the red flag.', target: 1 },
+    { id: 'splash', name: 'Splash Down', blurb: 'Float two balls on the pond in the chasm.', target: 2 },
   ],
 
   KEYS: {
@@ -70,6 +74,8 @@ export const CFG = {
     grass: '#58a34a',
     flag: '#e5484d',
     gold: '#f5b301',
+    waterTop: '#4f9fd8',
+    waterDeep: '#1d5f8a',
   },
 };
 
