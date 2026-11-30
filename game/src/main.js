@@ -10,6 +10,7 @@ import { SoundBank } from './audio.js';
 import { Goals } from './goals.js';
 import { buildScene } from './scenes.js';
 import { buildCart, buildBlock, buildCrate } from './parts.js';
+import { burstConfetti } from './fx.js';
 
 const canvas = document.getElementById('game');
 const $ = (id) => document.getElementById(id);
@@ -130,7 +131,7 @@ function startYard() {
 function refreshHUD() {
   const g = game.goals;
   $('score').textContent = `Score ${g.score}`;
-  $('stars').textContent = '★'.repeat(g.totalStars) + '☆'.repeat(Math.max(0, 9 - g.totalStars));
+  $('stars').textContent = '★'.repeat(g.totalStars) + '☆'.repeat(Math.max(0, 12 - g.totalStars));
   for (const goal of CFG.GOALS) {
     const st = g.state[goal.id];
     const el = $(`goal-${goal.id}`);
@@ -146,11 +147,14 @@ function handleEvents() {
   for (const ev of game.world.events) {
     if (ev.type === 'break') game.sound.snap();
     else if (ev.type === 'boom') game.sound.boom();
+    else if (ev.type === 'splash') game.sound.splash(ev.mag);
     else if (ev.type === 'thud') game.sound.thud(ev.mag);
   }
   game.world.events.length = 0;
   if (game.goals.justWon) {
     game.sound.win();
+    // Confetti rains over the yard when a goal is won.
+    burstConfetti(game.world, game.camera.x, game.camera.y - 120, 70);
     const el = $(`goal-${game.goals.justWon}`);
     if (el) el.classList.add('flash');
     setTimeout(() => el && el.classList.remove('flash'), 1200);
@@ -215,7 +219,7 @@ function buildToolbar() {
     bar.appendChild(b);
   }
   const mats = $('materials');
-  for (const m of ['wood', 'metal', 'rubber']) {
+  for (const m of ['wood', 'metal', 'rubber', 'stone']) {
     const b = document.createElement('button');
     b.className = 'mat';
     b.dataset.mat = m;
@@ -275,16 +279,17 @@ function boot() {
     game.crates = scene.crates;
     game.shotSteps = scene.steps;
     // Frame the action on the chasm: camera holds the world point at
-    // screen centre, so cam.y ~360 puts the ground in the lower third.
-    game.camera.x = shot === 'end' ? 1080 : 1120;
-    game.camera.y = 360;
+    // screen centre, so cam.y ~420 puts the ground in the lower third
+    // and the pond in view.
+    game.camera.x = shot === 'end' ? 1080 : shot === 'start' ? 1050 : 1120;
+    game.camera.y = shot === 'end' ? 400 : 420;
     game.camera.zoom = shot === 'end' ? 0.62 : 0.72;
     game.paused = false;
     // Staged progress bars (no stars — goals are not evaluated in shot mode).
     const prog = {
-      start: { bridge: 0.55, tower: 0.4, launch: 0.3 },
-      play: { bridge: 0.8, tower: 0.5, launch: 0.75 },
-      chaos: { bridge: 0.3, tower: 0.2, launch: 0.15 },
+      start: { bridge: 0.55, tower: 0.4, launch: 0.3, splash: 0.5 },
+      play: { bridge: 0.8, tower: 0.5, launch: 0.75, splash: 0.5 },
+      chaos: { bridge: 0.3, tower: 0.2, launch: 0.15, splash: 0.2 },
     }[shot];
     if (prog) {
       for (const id of Object.keys(prog)) game.goals.state[id].progress = prog[id];
