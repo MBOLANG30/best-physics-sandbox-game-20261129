@@ -3,7 +3,7 @@
 // and throw it, wheel to zoom, drag empty space to pan the camera.
 
 import { CFG } from './config.js';
-import { buildBeam, buildBlock, buildRope, pinParticle } from './parts.js';
+import { buildBeam, buildBlock, buildRope, buildSpring, pinParticle, unpinParticle } from './parts.js';
 
 export class Input {
   constructor(game) {
@@ -50,6 +50,16 @@ export class Input {
     return best;
   }
 
+  nearestParticleAny(wx, wy, maxDist = 40) {
+    // Like nearestParticle but pinned particles count too (for the Pin tool).
+    let best = null, bd = maxDist;
+    for (const p of this.game.world.liveParticles) {
+      const d = Math.hypot(p.x - wx, p.y - wy);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
   onDown(e) {
     const g = this.game;
     g.sound.ensure();
@@ -63,7 +73,20 @@ export class Input {
       return;
     }
     const tool = g.tool;
-    if (tool === 'beam' || tool === 'rope') {
+    if (tool === 'pin') {
+      // Anchor (or free) the nearest part — lets players hang bridges
+      // and swings from mid-air. Radius 60: a block's corners sit ~51 px
+      // from its centre, so a click on the block itself must still find one.
+      const p = this.nearestParticleAny(w.x, w.y, 60);
+      if (p) {
+        g.pushUndo();
+        if (p.pinned) unpinParticle(p);
+        else pinParticle(p);
+        g.sound.click();
+      }
+      return;
+    }
+    if (tool === 'beam' || tool === 'rope' || tool === 'spring') {
       this.drag = { kind: tool, x0: this.snap(w.x), y0: this.snap(w.y), x1: w.x, y1: w.y, moved: false };
       return;
     }
@@ -97,7 +120,7 @@ export class Input {
       cam.y = this.drag.cy - (w.sy - this.drag.sy) / cam.zoom;
       return;
     }
-    if (this.drag && (this.drag.kind === 'beam' || this.drag.kind === 'rope')) {
+    if (this.drag && (this.drag.kind === 'beam' || this.drag.kind === 'rope' || this.drag.kind === 'spring')) {
       this.drag.x1 = w.x; this.drag.y1 = w.y;
       this.drag.moved = Math.hypot(w.x - this.drag.x0, w.y - this.drag.y0) > 14;
       return;
@@ -120,7 +143,7 @@ export class Input {
       this.grab = null;
       return;
     }
-    if (this.drag && (this.drag.kind === 'beam' || this.drag.kind === 'rope')) {
+    if (this.drag && (this.drag.kind === 'beam' || this.drag.kind === 'rope' || this.drag.kind === 'spring')) {
       const d = this.drag;
       if (d.moved) {
         g.pushUndo();
@@ -128,6 +151,8 @@ export class Input {
         const x2 = this.snap(d.x1), y2 = this.snap(d.y1);
         if (d.kind === 'beam') {
           buildBeam(g.world, x1, y1, x2, y2, g.material);
+        } else if (d.kind === 'spring') {
+          buildSpring(g.world, x1, y1, x2, y2, g.material);
         } else {
           const ps = buildRope(g.world, x1, y1, x2, y2);
           // Anchor the rope's start point so it hangs from where you began.
@@ -192,9 +217,11 @@ export class Input {
       else if (e.code === 'Digit2') g.setTool('block');
       else if (e.code === 'Digit3') g.setTool('wheel');
       else if (e.code === 'Digit4') g.setTool('rope');
-      else if (e.code === 'Digit5') g.setTool('ball');
-      else if (e.code === 'Digit6') g.setTool('bomb');
-      else if (e.code === 'Digit7') g.setTool('erase');
+      else if (e.code === 'Digit5') g.setTool('spring');
+      else if (e.code === 'Digit6') g.setTool('pin');
+      else if (e.code === 'Digit7') g.setTool('ball');
+      else if (e.code === 'Digit8') g.setTool('bomb');
+      else if (e.code === 'Digit9') g.setTool('erase');
       else if (e.code === 'KeyC') { g.spawnCart(); }
       this.keys.add(e.code);
     } else {
